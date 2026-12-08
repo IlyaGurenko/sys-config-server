@@ -1,0 +1,37 @@
+config-server:
+  git:
+    repo-url: https://github.com/IlyaGurenko/config-server.git
+#   repo-url: file:///I:/Собесы/test-config-repo
+    branch: main
+    local-dir: D:\gpb_task\temp
+    sync-interval: 30s
+  secrets:
+    # Режимы:
+    #   all    - работают и Vault, и Jasypt, и открытые значения
+    #   vault  - только vault:..., остальное отдаётся как есть
+    #   jasypt - только ENC(...), остальное отдаётся как есть
+    #   none   - вообще не расшифровывать (отдавать сырые значения из Git)
+    mode: all
+    vault:
+      address: http://127.0.0.1:8200
+      token: ${VAULT_TOKEN:}
+      namespace: ""
+    jasypt:
+      password: ${JASYPT_ENCRYPTOR_PASSWORD:}
+      algorithm: PBEWithHMACSHA512AndAES_256
+
+
+#Примеры заполнения паролей
+
+#      # 1. Vault
+#      spring.datasource.password=vault:secret/data/orders-service#db_password
+#
+#      # 2. Jasypt
+#      kafka.ssl.truststore.password=ENC(8f3kL9mN2pQ1vX7z...)
+#
+#      # 3. Без шифрования
+#      app.feature.timeout-ms=5000
+
+
+
+

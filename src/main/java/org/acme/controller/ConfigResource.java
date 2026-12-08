@@ -1,0 +1,58 @@
+package org.acme.controller;
+
+
+import jakarta.inject.Inject;
+import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import org.acme.config.JasyptSecretResolver;
+import org.acme.dto.ConfigResponse;
+import org.acme.service.GitConfigService;
+
+@Path("/api/v1/config")
+@Produces(MediaType.APPLICATION_JSON)
+public class ConfigResource {
+
+    @Inject
+    GitConfigService configService;
+
+    @Inject
+    JasyptSecretResolver jasyptResolver;
+
+    @GET
+    @Path("/{application}/{profile}")
+    public Response getConfig(
+            @PathParam("application") String application,
+            @PathParam("profile") String profile) {
+        ConfigResponse payload = configService.resolve(application, profile);
+        return Response.ok(payload)
+                .header("ETag", "\"" + payload.version() + "\"")
+                .build();
+    }
+
+    @POST
+    @Path("/refresh")
+    public Response refresh() {
+        configService.sync();
+        return Response.noContent().build();
+    }
+
+
+    @GET
+    @Path("/{application}")
+    public Response getConfig(@PathParam("application") String application) {
+        ConfigResponse payload = configService.resolve(application, null);
+        return Response.ok(payload)
+                .header("ETag", "\"" + payload.version() + "\"")
+                .build();
+    }
+
+
+    @POST
+    @Path("/encrypt")
+    @Consumes(MediaType.TEXT_PLAIN)
+    @Produces(MediaType.TEXT_PLAIN)
+    public String encrypt(String plainValue) {
+        return jasyptResolver.encrypt(plainValue);
+    }
+}

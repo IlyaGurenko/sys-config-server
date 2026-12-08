@@ -1,0 +1,9 @@
+{
+  "application": "app-changer.json",
+  "profile": null,
+  "version": "4c3e154",
+  "properties": {
+    "app.env": "default",
+    "app.greeting": "Hello from common"
+  }
+}
