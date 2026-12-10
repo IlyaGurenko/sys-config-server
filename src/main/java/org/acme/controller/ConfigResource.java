@@ -6,6 +6,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.acme.config.JasyptSecretResolver;
+import org.acme.config.VaultTransitSecretResolver;
 import org.acme.dto.ConfigResponse;
 import org.acme.service.GitConfigService;
 
@@ -18,6 +19,9 @@ public class ConfigResource {
 
     @Inject
     JasyptSecretResolver jasyptResolver;
+
+    @Inject
+    VaultTransitSecretResolver vaultTransitResolver;
 
     @GET
     @Path("/{application}/{profile}")
@@ -54,5 +58,17 @@ public class ConfigResource {
     @Produces(MediaType.TEXT_PLAIN)
     public String encrypt(String plainValue) {
         return jasyptResolver.encrypt(plainValue);
+    }
+
+    /**
+     * Шифрование значения ключом Vault Transit. Возвращает готовую для Git ссылку
+     * {@code vault-transit:vault:v1:...}, которую затем разворачивает VaultTransitSecretResolver.
+     */
+    @POST
+    @Path("/encrypt/vault")
+    @Consumes(MediaType.TEXT_PLAIN)
+    @Produces(MediaType.TEXT_PLAIN)
+    public String encryptWithVault(String plainValue) {
+        return vaultTransitResolver.encrypt(plainValue);
     }
 }
