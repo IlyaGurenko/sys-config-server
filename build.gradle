@@ -18,6 +18,8 @@ dependencies {
     implementation 'com.fasterxml.jackson.core:jackson-databind'
     implementation 'org.jasypt:jasypt:1.9.3'
     implementation("io.quarkus:quarkus-scheduler")
+    implementation 'org.yaml:snakeyaml'
+    implementation 'io.quarkus:quarkus-smallrye-health'
     testImplementation 'io.quarkus:quarkus-junit'
     testImplementation("io.quarkus:quarkus-junit5")
     testImplementation("io.rest-assured:rest-assured")
