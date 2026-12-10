@@ -1,37 +1,35 @@
 config-server:
   git:
-    repo-url: https://github.com/IlyaGurenko/config-server.git
-#   repo-url: file:///I:/Собесы/test-config-repo
-    branch: main
-    local-dir: D:\gpb_task\temp
-    sync-interval: 30s
+    repo-url: ${CONFIG_SERVER_GIT_REPO_URL:https://github.com/IlyaGurenko/config-server.git}
+    branch: ${CONFIG_SERVER_GIT_BRANCH:main}
+    # Путь внутри контейнера; на хосте при локальном запуске переопределяется через env.
+    local-dir: ${CONFIG_SERVER_GIT_LOCAL_DIR:/tmp/config-repo}
+    sync-interval: ${CONFIG_SERVER_GIT_SYNC_INTERVAL:30s}
   secrets:
     # Режимы:
     #   all    - работают и Vault, и Jasypt, и открытые значения
     #   vault  - только vault:..., остальное отдаётся как есть
     #   jasypt - только ENC(...), остальное отдаётся как есть
     #   none   - вообще не расшифровывать (отдавать сырые значения из Git)
-    mode: all
+    mode: ${CONFIG_SERVER_SECRETS_MODE:all}
+    # true — ошибка разворачивания секрета валит выдачу конфига; false — предупреждение и сырое значение.
+    strict: ${CONFIG_SERVER_SECRETS_STRICT:false}
     vault:
-      address: http://127.0.0.1:8200
+      address: ${CONFIG_SERVER_SECRETS_VAULT_ADDRESS:http://127.0.0.1:8200}
       token: ${VAULT_TOKEN:}
-      namespace: ""
+      namespace: ${CONFIG_SERVER_SECRETS_VAULT_NAMESPACE:}
     jasypt:
       password: ${JASYPT_ENCRYPTOR_PASSWORD:}
       algorithm: PBEWithHMACSHA512AndAES_256
 
 
-#Примеры заполнения паролей
+# Примеры заполнения значений в Git-репозитории конфигов
 
 #      # 1. Vault
-#      spring.datasource.password=vault:secret/data/orders-service#db_password
+#      spring.datasource.password=vault:secret/data/itone/app-adapter#db_password
 #
 #      # 2. Jasypt
 #      kafka.ssl.truststore.password=ENC(8f3kL9mN2pQ1vX7z...)
 #
 #      # 3. Без шифрования
 #      app.feature.timeout-ms=5000
-
-
-
-
