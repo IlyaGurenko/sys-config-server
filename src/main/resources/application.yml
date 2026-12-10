@@ -1,7 +1,11 @@
+quarkus:
+  http:
+    port: ${SERVER_PORT:8888}
+
 config-server:
   git:
-    repo-url: https://github.com/IlyaGurenko/config-server.git
-#   repo-url: file:///I:/Собесы/test-config-repo
+    #repo-url: https://github.com/IlyaGurenko/config-server.git
+    repo-url: file:///D:\gpb_task\config-server
     branch: main
     local-dir: D:\gpb_task\temp
     sync-interval: 30s

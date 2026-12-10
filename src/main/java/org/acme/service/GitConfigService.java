@@ -6,6 +6,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import org.acme.dto.ConfigResponse;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.yaml.snakeyaml.Yaml;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -16,7 +17,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -79,28 +79,44 @@ public class GitConfigService {
     }
 
     /**
-     * Собирает итоговый словарь свойств для сервиса (application) и профиля (profile).
+     * Собирает итоговый словарь свойств для сервиса (application) и профиля (profile) из YAML-файлов (.yml / .yaml).
      * Порядок файлов задаёт приоритет: последующие файлы перезаписывают ключи из предыдущих.
      */
     public ConfigResponse resolve(String application, String profile) {
         ConfigSnapshot snap = snapshotRef.get();
+        return resolveFromRoot(snap.root(), snap.commit(), application, profile);
+    }
+
+    ConfigResponse resolveFromRoot(Path root, String commit, String application, String profile) {
         // LinkedHashMap сохраняет порядок ключей и удобно читается при сериализации в JSON.
         Map<String, String> merged = new LinkedHashMap<>();
+        boolean hasProfile = profile != null && !profile.isBlank();
 
-        List<Path> candidates = List.of(
-                snap.root().resolve("application.properties"),
-                snap.root().resolve("application-" + profile + ".properties"),
-                snap.root().resolve(application).resolve(application + ".properties"),
-                snap.root().resolve(application).resolve(application + "-" + profile + ".properties")
-        );
-
-        for (Path file : candidates) {
-            if (Files.isRegularFile(file)) {
-                loadProperties(file, merged);
+        List<Path> basePaths = new ArrayList<>();
+        basePaths.add(root.resolve("application"));
+        if (hasProfile) {
+            basePaths.add(root.resolve("application-" + profile));
+        }
+        if (application != null && !application.isBlank()) {
+            Path appDir = root.resolve(application);
+            basePaths.add(appDir.resolve("application"));
+            basePaths.add(appDir.resolve(application));
+            if (hasProfile) {
+                basePaths.add(appDir.resolve("application-" + profile));
+                basePaths.add(appDir.resolve(application + "-" + profile));
             }
         }
 
-        return new ConfigResponse(application, profile, snap.commit(), merged);
+        for (Path basePath : basePaths) {
+            for (String ext : List.of(".yml", ".yaml")) {
+                Path file = Path.of(basePath.toString() + ext);
+                if (Files.isRegularFile(file)) {
+                    loadYaml(file, merged);
+                }
+            }
+        }
+
+        return new ConfigResponse(application, profile, commit, merged);
     }
 
     /**
@@ -116,17 +132,44 @@ public class GitConfigService {
     }
 
     /**
-     * Загружает один .properties файл и накладывает его пары ключ-значение поверх целевой карты.
+     * Загружает один YAML-файл (.yml / .yaml), преобразует вложенную структуру в плоские ключи
+     * с разделителем '.' и накладывает поверх целевой карты.
      */
-    private void loadProperties(Path file, Map<String, String> target) {
-        Properties props = new Properties();
+    private void loadYaml(Path file, Map<String, String> target) {
+        Yaml yaml = new Yaml();
         try (InputStream in = Files.newInputStream(file)) {
-            props.load(in);
-            for (String name : props.stringPropertyNames()) {
-                target.put(name, props.getProperty(name));
+            for (Object document : yaml.loadAll(in)) {
+                if (document instanceof Map<?, ?> map) {
+                    flattenMap("", map, target);
+                }
             }
         } catch (IOException e) {
-            throw new IllegalStateException("Failed to read properties file: " + file, e);
+            throw new IllegalStateException("Failed to read YAML file: " + file, e);
+        }
+    }
+
+    private void flattenMap(String prefix, Map<?, ?> source, Map<String, String> target) {
+        for (Map.Entry<?, ?> entry : source.entrySet()) {
+            String key = prefix.isEmpty()
+                    ? String.valueOf(entry.getKey())
+                    : prefix + "." + entry.getKey();
+            flattenValue(key, entry.getValue(), target);
+        }
+    }
+
+    private void flattenList(String prefix, List<?> list, Map<String, String> target) {
+        for (int i = 0; i < list.size(); i++) {
+            flattenValue(prefix + "[" + i + "]", list.get(i), target);
+        }
+    }
+
+    private void flattenValue(String key, Object value, Map<String, String> target) {
+        if (value instanceof Map<?, ?> nestedMap) {
+            flattenMap(key, nestedMap, target);
+        } else if (value instanceof List<?> nestedList) {
+            flattenList(key, nestedList, target);
+        } else {
+            target.put(key, value == null ? "" : String.valueOf(value));
         }
     }
 
