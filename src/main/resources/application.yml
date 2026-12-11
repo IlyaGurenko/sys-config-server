@@ -1,3 +1,16 @@
+quarkus:
+  micrometer:
+    enabled: true
+    export:
+      prometheus:
+        enabled: true
+        path: /q/metrics
+    binder:
+      jvm: true
+      system: true
+      http-server:
+        enabled: true
+
 config-server:
   git:
     repo-url: ${CONFIG_SERVER_GIT_REPO_URL:https://github.com/IlyaGurenko/config-server.git}
