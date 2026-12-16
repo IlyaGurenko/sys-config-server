@@ -51,9 +51,9 @@ public class GitConfigService {
 
     @Inject
     public GitConfigService(
-            @ConfigProperty(name = "config-server.git.local-dir") String localDir,
-            @ConfigProperty(name = "config-server.git.repo-url") String repoUrl,
-            @ConfigProperty(name = "config-server.git.branch", defaultValue = "main") String branch,
+            @ConfigProperty(name = "sys-config-server.git.local-dir") String localDir,
+            @ConfigProperty(name = "sys-config-server.git.repo-url") String repoUrl,
+            @ConfigProperty(name = "sys-config-server.git.branch", defaultValue = "main") String branch,
             SecretResolutionService secretResolutionService) {
         this.localDir = Path.of(localDir);
         this.repoUrl = repoUrl;
@@ -74,7 +74,7 @@ public class GitConfigService {
      * concurrentExecution = SKIP защищает от наложения задач, если предыдущий git fetch/reset ещё выполняется.
      * synchronized гарантирует, что два потока (например, планировщик и ручной /refresh) не дернут git параллельно.
      */
-    @Scheduled(every = "{config-server.git.sync-interval:30s}", concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
+    @Scheduled(every = "{sys-config-server.git.sync-interval:30s}", concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
     public synchronized void sync() {
         try {
             ensureRepository();

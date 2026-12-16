@@ -28,9 +28,9 @@ public class VaultSecretResolver implements SecretResolver {
     private final Map<String, String> cache = new ConcurrentHashMap<>();
 
     public VaultSecretResolver(
-            @ConfigProperty(name = "config-server.secrets.vault.address", defaultValue = "http://127.0.0.1:8200") String address,
-            @ConfigProperty(name = "config-server.secrets.vault.token") Optional<String> token,
-            @ConfigProperty(name = "config-server.secrets.vault.namespace") Optional<String> namespace,
+            @ConfigProperty(name = "sys-config-server.secrets.vault.address", defaultValue = "http://127.0.0.1:8200") String address,
+            @ConfigProperty(name = "sys-config-server.secrets.vault.token") Optional<String> token,
+            @ConfigProperty(name = "sys-config-server.secrets.vault.namespace") Optional<String> namespace,
             ObjectMapper objectMapper) {
         this.address = address != null && address.endsWith("/")
                 ? address.substring(0, address.length() - 1)

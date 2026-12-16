@@ -24,8 +24,8 @@ public class SecretResolutionService {
     private final List<SecretResolver> resolvers;
 
     public SecretResolutionService(
-            @ConfigProperty(name = "config-server.secrets.mode", defaultValue = "all") String mode,
-            @ConfigProperty(name = "config-server.secrets.strict", defaultValue = "false") boolean strict,
+            @ConfigProperty(name = "sys-config-server.secrets.mode", defaultValue = "all") String mode,
+            @ConfigProperty(name = "sys-config-server.secrets.strict", defaultValue = "false") boolean strict,
             @All List<SecretResolver> resolvers) {
         this.mode = mode.trim().toLowerCase(Locale.ROOT);
         this.strict = strict;

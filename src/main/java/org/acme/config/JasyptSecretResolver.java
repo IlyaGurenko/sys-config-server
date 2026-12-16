@@ -19,8 +19,8 @@ public class JasyptSecretResolver implements SecretResolver {
     private final PooledPBEStringEncryptor encryptor;
 
     public JasyptSecretResolver(
-            @ConfigProperty(name = "config-server.secrets.jasypt.password") Optional<String> password,
-            @ConfigProperty(name = "config-server.secrets.jasypt.algorithm", defaultValue = "PBEWithHMACSHA512AndAES_256") String algorithm) {
+            @ConfigProperty(name = "sys-config-server.secrets.jasypt.password") Optional<String> password,
+            @ConfigProperty(name = "sys-config-server.secrets.jasypt.algorithm", defaultValue = "PBEWithHMACSHA512AndAES_256") String algorithm) {
         String masterPassword = password.orElse("");
         this.configured = !masterPassword.isBlank();
 
