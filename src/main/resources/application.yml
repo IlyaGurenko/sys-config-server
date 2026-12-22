@@ -12,6 +12,25 @@ quarkus:
       system: true
       http-server:
         enabled: true
+  # Трейсинг OpenTelemetry (OTLP -> Grafana Tempo)
+  otel:
+    enabled: true
+    sdk:
+      disabled: ${OTEL_SDK_DISABLED:false}
+    service:
+      name: sys-config-server
+    traces:
+      enabled: true
+      # В Quarkus 4 по умолчанию сэмплируется 10% трейсов — для локального контура берём все.
+      sampler: parentbased_always_on
+    metrics:
+      enabled: false
+    logs:
+      enabled: false
+    exporter:
+      otlp:
+        protocol: grpc
+        endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://tempo:4317}
 
 sys-config-server:
   git:
