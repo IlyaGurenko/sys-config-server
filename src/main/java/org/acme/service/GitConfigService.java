@@ -9,6 +9,8 @@ import org.acme.config.SecretResolutionService;
 import org.acme.dto.ConfigResponse;
 import org.acme.dto.ConfigSnapshot;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
@@ -16,39 +18,36 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Сервис синхронизации настроек из Git-репозитория и сборки итогового конфига
- * для пары (application, profile).
- *
- * Идея архитектуры:
- * 1. Держим локальный клон репозитория на диске и периодически обновляем его через git fetch + git reset --hard.
- * 2. Храним в памяти неизменяемый (по сути) снимок состояния ConfigSnapshot через AtomicReference:
- *    читающие потоки REST API не блокируются во время синхронизации и всегда видят согласованную пару (commit, root).
- * 3. После мёржа файлов конфигурации секреты (vault:..., ENC(...)) разворачиваются SecretResolutionService.
+ * Сервис синхронизации конфигураций из Git-репозитория и сборки итогового набора свойств для приложения и профиля.
  */
 @ApplicationScoped
 public class GitConfigService {
+
+    private static final Logger log = LoggerFactory.getLogger(GitConfigService.class);
 
     private final Path localDir;
     private final String repoUrl;
     private final String branch;
     private final SecretResolutionService secretResolutionService;
 
-    // Атомарная ссылка на актуальный снимок репозитория: безопасное чтение без блокировок на каждом GET-запросе.
     private final AtomicReference<ConfigSnapshot> snapshotRef =
             new AtomicReference<>(ConfigSnapshot.empty());
 
+    /**
+     * Инициализирует сервис параметрами Git-репозитория и сервисом разрешения секретов.
+     */
     @Inject
     public GitConfigService(
             @ConfigProperty(name = "sys-config-server.git.local-dir") String localDir,
@@ -59,52 +58,52 @@ public class GitConfigService {
         this.repoUrl = repoUrl;
         this.branch = branch;
         this.secretResolutionService = secretResolutionService;
+        log.info("Initialized Git config service repoUrl={} branch={} localDir={}",
+                this.repoUrl, this.branch, this.localDir);
     }
 
     /**
-     * Вызывается один раз при старте приложения.
-     * Первичная синхронизация при старте гарантирует, что к моменту приёма трафика конфиги уже загружены.
+     * Запускает первичную синхронизацию конфигураций при старте приложения.
      */
     void onStart(@Observes StartupEvent event) {
+        log.info("Triggering initial Git configuration sync on startup");
         sync();
     }
 
     /**
-     * Периодическая синхронизация с Git.
-     * concurrentExecution = SKIP защищает от наложения задач, если предыдущий git fetch/reset ещё выполняется.
-     * synchronized гарантирует, что два потока (например, планировщик и ручной /refresh) не дернут git параллельно.
+     * Выполняет синхронизацию локального клона Git-репозитория с удалённой веткой, обновляет снимок и сбрасывает кэш секретов.
      */
     @Scheduled(every = "{sys-config-server.git.sync-interval:30s}", concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
     public synchronized void sync() {
+        log.info("Starting Git repository sync repoUrl={} branch={}", repoUrl, branch);
         try {
             ensureRepository();
-            // --depth=1 тянет только последний коммит ветки — быстрее и экономит место на диске.
             runGit("fetch", "--depth=1", "origin", branch);
-            // Приводим рабочую копию строго к состоянию удалённой ветки, чтобы избежать локальных расхождений.
             runGit("reset", "--hard", "origin/" + branch);
             String commitHash = runGit("rev-parse", "--short", "HEAD").trim();
 
-            // Публикуем новый снимок атомарно после успешного обновления репозитория.
+            String previousCommit = snapshotRef.get().commit();
             snapshotRef.set(new ConfigSnapshot(commitHash, localDir));
-            // Сбрасываем кэш секретов, чтобы изменения в Vault подхватывались вместе с новым коммитом.
             secretResolutionService.clearCaches();
+            log.info("Completed Git repository sync branch={} previousCommit={} commit={}",
+                    branch, previousCommit, commitHash);
         } catch (Exception e) {
+            log.error("Git configuration sync failed repoUrl={} branch={}", repoUrl, branch, e);
             throw new IllegalStateException("Git config sync failed", e);
         }
     }
 
     /**
-     * Собирает итоговый словарь свойств для сервиса (application) и профиля (profile).
-     * Порядок файлов задаёт приоритет: последующие файлы перезаписывают ключи из предыдущих.
-     * Поддерживаются .properties, .yaml и .yml; для одинакового логического имени .properties приоритетнее.
+     * Собирает итоговый словарь свойств для приложения и профиля с учётом приоритета файлов и разворачивания секретов.
      */
     public ConfigResponse resolve(String application, String profile) {
         ConfigSnapshot snap = snapshotRef.get();
-        // LinkedHashMap сохраняет порядок ключей и удобно читается при сериализации в JSON.
         Map<String, String> merged = new LinkedHashMap<>();
+        int loadedFiles = 0;
 
         for (Path file : candidates(snap.root(), application, profile)) {
             if (!Files.isRegularFile(file)) {
+                log.debug("Configuration candidate file not found path={}", file);
                 continue;
             }
             if (isYaml(file)) {
@@ -112,24 +111,32 @@ public class GitConfigService {
             } else {
                 loadProperties(file, merged);
             }
+            loadedFiles++;
+            log.debug("Loaded configuration file path={} accumulatedProperties={}", file, merged.size());
         }
 
-        // Секреты разворачиваются после мёржа: побеждает значение из файла с более высоким приоритетом.
+        String effectiveProfile = hasProfile(profile) ? profile : "default";
+        if (loadedFiles == 0) {
+            log.warn("No configuration files found application={} profile={} commit={}",
+                    application, effectiveProfile, snap.commit());
+        }
+
         secretResolutionService.resolveAll(merged);
+        log.debug("Resolved configuration application={} profile={} commit={} filesLoaded={} properties={}",
+                application, effectiveProfile, snap.commit(), loadedFiles, merged.size());
 
         return new ConfigResponse(application, profile, snap.commit(), merged);
     }
 
     /**
-     * Текущая версия конфига (короткий hash коммита) или "none", если репозиторий ещё не синхронизирован.
+     * Возвращает короткий хэш текущего синхронизированного коммита или значение none до первой синхронизации.
      */
     public String currentVersion() {
         return snapshotRef.get().commit();
     }
 
     /**
-     * Список файлов в порядке возрастания приоритета.
-     * Для одного логического имени сначала читается YAML, затем properties — properties перекрывает YAML.
+     * Формирует список путей к файлам конфигурации в порядке возрастания приоритета наложения свойств.
      */
     private List<Path> candidates(Path root, String application, String profile) {
         List<String> logicalNames = new ArrayList<>();
@@ -139,9 +146,7 @@ public class GitConfigService {
         }
         if (application != null && !application.isBlank()) {
             logicalNames.add(application + "/application");
-            // Обратная совместимость: {app}/{app}.yaml используется исторически.
             logicalNames.add(application + "/" + application);
-            // Профильные файлы — в конце, чтобы перекрывать базовые и legacy-файлы.
             if (hasProfile(profile)) {
                 logicalNames.add(application + "/application-" + profile);
                 logicalNames.add(application + "/" + application + "-" + profile);
@@ -150,7 +155,6 @@ public class GitConfigService {
 
         List<Path> result = new ArrayList<>();
         for (String name : logicalNames) {
-            // Порядок расширений важен: .properties грузится последним и перекрывает YAML.
             for (String extension : List.of(".yaml", ".yml", ".properties")) {
                 result.add(root.resolve(name + extension));
             }
@@ -158,30 +162,37 @@ public class GitConfigService {
         return result;
     }
 
+    /**
+     * Проверяет, задан ли непустой и валидный профиль конфигурации.
+     */
     private boolean hasProfile(String profile) {
         return profile != null && !profile.isBlank() && !"null".equalsIgnoreCase(profile);
     }
 
+    /**
+     * Определяет, имеет ли файл расширение YAML.
+     */
     private boolean isYaml(Path file) {
-        String name = file.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+        String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
         return name.endsWith(".yaml") || name.endsWith(".yml");
     }
 
     /**
-     * Клонирует репозиторий при первом запуске, если в localDir ещё нет каталога .git.
+     * Клонирует Git-репозиторий при первом запуске, если локальный клон ещё отсутствует.
      */
     private void ensureRepository() throws IOException, InterruptedException {
         if (!Files.isDirectory(localDir.resolve(".git"))) {
             if (localDir.getParent() != null) {
                 Files.createDirectories(localDir.getParent());
             }
+            log.info("Cloning Git configuration repository repoUrl={} branch={} localDir={}",
+                    repoUrl, branch, localDir);
             runGit("clone", "--branch", branch, "--single-branch", "--depth=1", repoUrl, localDir.toString());
         }
     }
 
     /**
-     * Загружает один .properties файл и накладывает его пары ключ-значение поверх целевой карты.
-     * Читаем через Reader в UTF-8, чтобы не зависеть от ISO-8859-1 семантики Properties.load(InputStream).
+     * Загружает файл формата properties в кодировке UTF-8 и добавляет его свойства в целевую карту.
      */
     private void loadProperties(Path file, Map<String, String> target) {
         Properties props = new Properties();
@@ -191,13 +202,13 @@ public class GitConfigService {
                 target.put(name, props.getProperty(name));
             }
         } catch (IOException e) {
+            log.error("Failed to read properties file path={}", file, e);
             throw new IllegalStateException("Failed to read properties file: " + file, e);
         }
     }
 
     /**
-     * Загружает YAML-файл и разворачивает вложенную структуру в плоские ключи через точку.
-     * Списки разворачиваются в Spring-нотацию key[0], key[1].
+     * Загружает YAML-файл и преобразует его вложенную структуру в плоские ключи в целевой карте.
      */
     private void loadYaml(Path file, Map<String, String> target) {
         Yaml yaml = new Yaml(new SafeConstructor(new LoaderOptions()));
@@ -205,11 +216,14 @@ public class GitConfigService {
             Object root = yaml.load(in);
             flatten("", root, target);
         } catch (IOException e) {
+            log.error("Failed to read YAML file path={}", file, e);
             throw new IllegalStateException("Failed to read yaml file: " + file, e);
         }
     }
 
-    @SuppressWarnings("unchecked")
+    /**
+     * Рекурсивно преобразует вложенные словари и списки YAML в плоские пары ключ-значение.
+     */
     private void flatten(String prefix, Object value, Map<String, String> target) {
         if (value == null) {
             return;
@@ -233,26 +247,27 @@ public class GitConfigService {
     }
 
     /**
-     * Запускает системную утилиту git через ProcessBuilder.
-     * Для Native Image такой подход часто проще JGit: не тянет лишнюю рефлексию и опирается на бинарник git в окружении.
+     * Запускает системную команду git с заданными аргументами и возвращает её объединённый вывод.
      */
     private String runGit(String... args) throws IOException, InterruptedException {
         List<String> command = new ArrayList<>();
         command.add("git");
         command.addAll(List.of(args));
 
+        String subcommand = args.length > 0 ? args[0] : "";
+        log.debug("Executing git command subcommand={} localDir={}", subcommand, localDir);
+
         ProcessBuilder pb = new ProcessBuilder(command);
-        // Если репозиторий уже склонирован, выполняем git-команды внутри его директории.
         if (Files.isDirectory(localDir.resolve(".git"))) {
             pb.directory(localDir.toFile());
         }
-        // Объединяем stdout и stderr, чтобы при ошибке увидеть полный текст сообщения от git.
         pb.redirectErrorStream(true);
 
         Process process = pb.start();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         int exitCode = process.waitFor();
         if (exitCode != 0) {
+            log.error("Git command failed subcommand={} exitCode={} output={}", subcommand, exitCode, output.trim());
             throw new IOException("git command failed (" + exitCode + "): " + output);
         }
         return output;

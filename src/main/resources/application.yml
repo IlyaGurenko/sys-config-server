@@ -1,6 +1,24 @@
 quarkus:
   http:
     port: ${SERVER_PORT:8888}
+  log:
+    level: INFO
+    category:
+      "org.acme":
+        level: INFO
+    console:
+      enabled: true
+      format: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%t] %-5p %c{36} - %s%e%n"
+    file:
+      enabled: true
+      path: ./logs/app.log
+      level: INFO
+      format: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%t] %-5p %c{36} - %s%e%n"
+      rotation:
+        file-suffix: .yyyy-MM-dd.gz
+        max-file-size: 25M
+        max-backup-index: 3
+        rotate-on-boot: false
   micrometer:
     enabled: true
     export:

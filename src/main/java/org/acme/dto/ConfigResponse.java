@@ -1,8 +1,9 @@
 package org.acme.dto;
 
 import java.util.Map;
+
 /**
- * DTO ответа REST API: отдаёт имя приложения, профиль, версию (хэш коммита) и итоговые свойства.
+ * Ответ REST API с конфигурацией, содержащий имя приложения, профиль, версию коммита и итоговые свойства.
  */
 public record ConfigResponse(
         String application,
