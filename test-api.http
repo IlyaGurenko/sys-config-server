@@ -1,7 +1,0 @@
-### GET request to example server
-POST http://localhost:8086/api/v1/config/encrypt/vault
-
-    "hello world"
-
-
-###

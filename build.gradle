@@ -9,23 +9,28 @@ repositories {
 }
 
 dependencies {
+    // Фреймворк (Quarkus)
     implementation enforcedPlatform("${quarkusPlatformGroupId}:${quarkusPlatformArtifactId}:${quarkusPlatformVersion}")
-    implementation 'io.quarkus:quarkus-config-yaml'
-    implementation 'org.yaml:snakeyaml'
     implementation 'io.quarkus:quarkus-arc'
-    implementation("io.quarkus:quarkus-rest")
-    implementation("io.quarkus:quarkus-rest-jackson")
+    implementation 'io.quarkus:quarkus-config-yaml'
+    implementation 'io.quarkus:quarkus-rest'
+    implementation 'io.quarkus:quarkus-rest-jackson'
+    implementation 'io.quarkus:quarkus-scheduler'
     implementation 'com.fasterxml.jackson.core:jackson-databind'
-    implementation 'org.jasypt:jasypt:1.9.3'
-    implementation("io.quarkus:quarkus-scheduler")
-    implementation 'org.yaml:snakeyaml'
+
+    // Наблюдаемость (метрики, логи, трейсинг)
     implementation 'io.quarkus:quarkus-smallrye-health'
     implementation 'io.quarkus:quarkus-micrometer-registry-prometheus'
-    // Трейсинг OpenTelemetry (OTLP -> Grafana Tempo)
     implementation 'io.quarkus:quarkus-opentelemetry'
+
+    // Интеграция с Git и секретами
+    implementation 'org.yaml:snakeyaml'
+    implementation 'org.jasypt:jasypt:1.9.3'
+
+    // Тестирование
     testImplementation 'io.quarkus:quarkus-junit'
-    testImplementation("io.quarkus:quarkus-junit5")
-    testImplementation("io.rest-assured:rest-assured")
+    testImplementation 'io.quarkus:quarkus-junit5'
+    testImplementation 'io.rest-assured:rest-assured'
 }
 
 group = 'org.acme'

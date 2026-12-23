@@ -3,6 +3,7 @@ package org.acme.config;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -17,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+@DisplayName("Тесты резолвера секретов Vault Transit")
 class VaultTransitSecretResolverTest {
 
     private static final String PLAIN = "секретное-значение";
@@ -66,6 +68,7 @@ class VaultTransitSecretResolverTest {
     }
 
     @Test
+    @DisplayName("Шифрует значение в ссылку vault-transit и успешно расшифровывает её")
     void encryptsToReferenceAndDecryptsIt() {
         VaultTransitSecretResolver resolver = resolver("test-token");
 
@@ -77,6 +80,7 @@ class VaultTransitSecretResolverTest {
     }
 
     @Test
+    @DisplayName("Кэширует расшифрованные значения и не повторяет запросы в Vault")
     void cachesResolvedValues() {
         VaultTransitSecretResolver resolver = resolver("test-token");
         String reference = resolver.encrypt(PLAIN);
@@ -88,6 +92,7 @@ class VaultTransitSecretResolverTest {
     }
 
     @Test
+    @DisplayName("Игнорирует неподдерживаемые форматы значений и null")
     void ignoresOtherFormats() {
         VaultTransitSecretResolver resolver = resolver("test-token");
 
@@ -98,6 +103,7 @@ class VaultTransitSecretResolverTest {
     }
 
     @Test
+    @DisplayName("Выбрасывает понятную ошибку при отсутствии токена Vault")
     void failsClearlyWhenTokenIsMissing() {
         RuntimeException error = assertThrows(IllegalStateException.class,
                 () -> resolver(null).encrypt(PLAIN));

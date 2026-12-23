@@ -2,6 +2,7 @@ package org.acme.service;
 
 import org.acme.config.SecretResolutionService;
 import org.acme.dto.ConfigResponse;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -15,12 +16,14 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
+@DisplayName("Тесты сервиса конфигураций из Git")
 class GitConfigServiceTest {
 
     @TempDir
     Path temp;
 
     @Test
+    @DisplayName("Объединяет YAML, properties и профильные файлы с корректным приоритетом")
     void mergesYamlPropertiesAndProfileWithCorrectPriority() throws Exception {
         Path origin = temp.resolve("origin");
         Path serviceDir = origin.resolve("demo-service");
@@ -70,6 +73,7 @@ class GitConfigServiceTest {
     }
 
     @Test
+    @DisplayName("Не загружает профильные файлы при запросе конфигурации без профиля")
     void requestWithoutProfileDoesNotReadProfileFiles() throws Exception {
         Path origin = temp.resolve("origin2");
         Path serviceDir = origin.resolve("demo-service");

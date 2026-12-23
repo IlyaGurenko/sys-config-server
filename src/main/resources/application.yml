@@ -48,7 +48,7 @@ quarkus:
     exporter:
       otlp:
         protocol: grpc
-        endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://tempo:4317}
+        endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
 
 sys-config-server:
   git:
